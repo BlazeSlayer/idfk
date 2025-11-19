@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scramjet Proxy</title>
+  <meta name="description" content="Advanced static web proxy powered by Scramjet • Encrypted transport • Dark GitHub theme">
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            bg: '#0d1117',
+            card: '#161b22',
+            border: '#30363d',
+            text: '#c9d1d9',
+            primary: '#58a6ff',
+            accent: '#8b949e',
+          },
+          fontFamily: { mono: ['ui-monospace', 'SFMono-Regular', 'Consolas', 'Liberation Mono', 'Menlo', 'monospace'] },
+        },
+      },
+    }
+  </script>
+  
+  <!-- Scramjet Bundles via jsDelivr CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@1.0.2/dist/all.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@1.0.2/dist/sync.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@1.0.2/dist/wasm.wasm" type="application/wasm" async></script>
+  
+  <!-- BareMux & Epoxy Transport -->
+  <script src="https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@1.2.1/dist/index.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@1.2.0/dist/index.min.js"></script>
+
+  <style>
+    body { background-color: #0d1117; }
+    ::-webkit-scrollbar { width: 12px; }
+    ::-webkit-scrollbar-track { background: #161b22; }
+    ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 6px; }
+    ::-webkit-scrollbar-thumb:hover { background: #58a6ff; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-bg text-text">
+  <header class="border-b border-border bg-card py-4 shadow-lg">
+    <div class="max-w-6xl mx-auto px-4">
+      <h1 class="text-2xl font-bold text-primary font-mono">Scramjet Proxy</h1>
+      <p class="text-accent text-sm">Advanced static proxy • Encrypted Epoxy transport • Search integration</p>
+    </div>
+  </header>
+
+  <main class="flex-1 flex flex-col max-w-6xl mx-auto w-full px-4 py-8 gap-6">
+    <form id="search-form" class="flex gap-3">
+      <input
+        type="text"
+        id="search-input"
+        placeholder="Enter URL or search query (e.g., example.com or hello world)"
+        class="flex-1 px-4 py-3 rounded-md bg-card border border-border focus:outline-none focus:border-primary text-text placeholder-accent font-mono"
+        autocomplete="off"
+        required
+      >
+      <button
+        type="submit"
+        class="px-8 py-3 bg-primary text-bg rounded-md font-medium hover:bg-primary/80 transition"
+      >
+        Go
+      </button>
+    </form>
+
+    <iframe id="proxy-frame" class="flex-1 w-full rounded-lg border border-border bg-card" style="display: none;"></iframe>
+  </main>
+
+  <footer class="border-t border-border bg-card py-4 text-center text-sm text-accent">
+    Powered by <a href="https://github.com/MercuryWorkshop/scramjet" target="_blank" class="text-primary hover:underline">Scramjet</a> • Static hosting compatible
+  </footer>
+
+  <script type="module">
+    // Scramjet configuration (prefix where the service worker operates)
+    const prefix = "/scram/";
+
+    // Initialize BareMux connection with Epoxy transport (public server)
+    const connection = new BareMux.BareMuxConnection("/baremux/worker.js");
+    await connection.setTransport("@mercuryworkshop/epoxy-transport", { wss: "wss://epoxy.mercurywork.shop/" });
+
+    // Initialize Scramjet controller
+    const { ScramjetController } = $scramjetLoadController();
+    const scramjet = new ScramjetController({
+      prefix,
+      wasm: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@1.0.2/dist/wasm.wasm",
+      all: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@1.0.2/dist/all.js",
+      sync: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@1.0.2/dist/sync.js",
+    });
+    await scramjet.init();
+
+    // Register the service worker (scoped to prefix)
+    if ("serviceWorker" in navigator) {
+      await navigator.serviceWorker.register(prefix + "sw.js", { scope: prefix });
+    }
+
+    const form = document.getElementById("search-form");
+    const input = document.getElementById("search-input");
+    const frame = document.getElementById("proxy-frame");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      let query = input.value.trim();
+      if (!query) return;
+
+      let url;
+      try {
+        // If it looks like a URL without scheme, add https://
+        if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(query)) {
+          if (/^[\w.-]+\.[a-zA-Z]{2,}$/.test(query) || query.includes('/')) {
+            query = "https://" + query;
+          } else {
+            // Search engine fallback (Google)
+            query = "https://www.google.com/search?q=" + encodeURIComponent(query);
+          }
+        }
+        url = new URL(query);
+      } catch (err) {
+        alert("Invalid URL or query");
+        return;
+      }
+
+      frame.style.display = "block";
+      frame.src = prefix + scramjet.codec.encode(url.toString());
+    });
+  </script>
+</body>
+</html>
